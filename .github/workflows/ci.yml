@@ -1,0 +1,42 @@
+# Kiểm tra tự động mỗi PR và mỗi lần đẩy lên main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  kiem-tra:
+    name: Kiểu + test + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Kiểu dữ liệu (tsc)
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Test (jest, không cần DB)
+        run: npx jest --ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Có file chạy
+        run: test -f dist/src/main.js
