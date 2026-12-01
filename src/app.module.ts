@@ -40,6 +40,7 @@ import { MillionaireModule } from './modules/millionaire/millionaire.module';
 import { PlacementModule } from './modules/placement/placement.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { BatchModule } from './modules/batch/batch.module';
+import { GiaDinhModule } from './modules/gia-dinh/gia-dinh.module';
 
 @Module({
   imports: [
@@ -94,6 +95,7 @@ import { BatchModule } from './modules/batch/batch.module';
     PlacementModule,
     ReportsModule,
     BatchModule,
+    GiaDinhModule,
     TopicsModule,
     ExamsModule,
     ArticlesModule,
