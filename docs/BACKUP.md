@@ -36,6 +36,19 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in <file>.sql.gz.enc \
   -pass pass:"$(security find-generic-password -s behayhoc-db-backup -w)" | gunzip > ra.sql
 ```
 
+## Tải DB về máy để làm việc local
+
+```bash
+bash ~/Backups/behayhoc-db/bin/tai-db-ve.sh          # dùng bản backup mới nhất (02:00 hằng ngày)
+bash ~/Backups/behayhoc-db/bin/tai-db-ve.sh --moi    # sao lưu production ngay rồi tải bản đó
+```
+
+- Khôi phục vào MySQL trên máy, DB `behayhoc_local` (đổi bằng `LOCAL_DB_NAME`, phải kết thúc `_local`).
+- Chỉ chạy với `127.0.0.1`/`localhost`; khôi phục vào DB tạm trước, tạm ổn mới thay bản `_local` cũ.
+- Cho API local dùng bản này thay vì DB thật — sửa `api-hoccungbe/.env`:
+  `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_USERNAME=root`, `DB_PASSWORD=`, `DB_NAME=behayhoc_local`.
+  Ghi/sửa thoải mái, không ảnh hưởng người dùng thật; muốn dữ liệu mới thì chạy lại lệnh trên.
+
 ## Chạy ở nơi khác
 
 Cùng script chạy được bằng cron trên máy chủ API:
@@ -45,4 +58,5 @@ Cùng script chạy được bằng cron trên máy chủ API:
 ## Đã kiểm (02/12/2026)
 
 DB thử: dữ liệu khôi phục khớp checksum từng bảng (tiếng Việt, JSON, BLOB, trigger, procedure); không ghi đè DB có dữ liệu; sai mật khẩu / file bị sửa / dump cụt đều bị chặn.
+Tải về: `behayhoc_local` 68 bảng trong 27 giây, API chạy được trên đó (9 khoá học như production).
 DB production: 68/68 bảng, 3,7 MB mã hoá, 54 giây; khôi phục vào MySQL local → 68/68 bảng khớp số dòng (108.282 dòng).

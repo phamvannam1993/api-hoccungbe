@@ -22,7 +22,7 @@ for c in openssl gzip; do command -v $c >/dev/null || { echo "✗ Thiếu $c" >&
 
 GOC="$HOME/Backups/behayhoc-db"
 mkdir -p "$GOC/bin" && chmod 700 "$GOC"
-cp "$(dirname "$0")/sao-luu-db.sh" "$(dirname "$0")/khoi-phuc-db.sh" "$GOC/bin/"
+cp "$(dirname "$0")/sao-luu-db.sh" "$(dirname "$0")/khoi-phuc-db.sh" "$(dirname "$0")/tai-db-ve.sh" "$GOC/bin/"
 
 DV=behayhoc-db-backup
 if ! security find-generic-password -s "$DV" -a "$USER" >/dev/null 2>&1; then
