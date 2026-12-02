@@ -12,7 +12,7 @@ const doi = (s: string) => DOI.reduce((t, [a, b]) => t.replace(a, b), s);
 
 export async function suaTuKhongHop(conn: Connection, dot: string) {
   const [ds] = await conn.query<(Quiz & RowDataPacket)[]>(
-    `SELECT * FROM quizzes WHERE CONCAT(questionText,' ',IFNULL(CAST(optionsJson AS CHAR),''),' ',IFNULL(CAST(correctAnswerJson AS CHAR),''),' ',IFNULL(explanation,'')) REGEXP 'lon bia|viên đạn|Lon bia|Viên đạn'`,
+    `SELECT * FROM quizzes WHERE CONVERT(CONCAT(questionText,' ',IFNULL(CAST(optionsJson AS CHAR),''),' ',IFNULL(CAST(correctAnswerJson AS CHAR),''),' ',IFNULL(explanation,'')) USING utf8mb4) COLLATE utf8mb4_unicode_ci REGEXP 'lon bia|viên đạn|Lon bia|Viên đạn'`,
   );
   const mau: string[] = [];
   for (const q of ds) {
