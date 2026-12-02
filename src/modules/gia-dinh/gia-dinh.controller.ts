@@ -97,6 +97,41 @@ export class GiaDinhController {
     );
   }
 
+  @Post('gui-co')
+  @ApiOperation({
+    summary: 'Tạo link kết quả ôn bài hôm nay để gửi cô (hạn 7 ngày)',
+  })
+  async guiCo(@Param('childId', ParseIntPipe) id: number, @Req() req: JwtReq) {
+    return this.svc.taoLinkGuiCo(await this.svc.beCuaToi(id, req.user));
+  }
+
+  @Get('tien-bo')
+  async tienBo(@Param('childId', ParseIntPipe) id: number, @Req() req: JwtReq) {
+    await this.svc.beCuaToi(id, req.user);
+    return this.svc.tienBo(id);
+  }
+
+  @Get('tap-trung')
+  async lichSuTapTrung(
+    @Param('childId', ParseIntPipe) id: number,
+    @Req() req: JwtReq,
+  ) {
+    await this.svc.beCuaToi(id, req.user);
+    return this.svc.lichSuTapTrung(id);
+  }
+
+  @Post('tap-trung')
+  async tapTrung(
+    @Param('childId', ParseIntPipe) id: number,
+    @Body() body: Record<string, unknown>,
+    @Req() req: JwtReq,
+  ) {
+    return this.svc.ghiTapTrung(
+      await this.svc.beCuaToi(id, req.user),
+      body ?? {},
+    );
+  }
+
   @Get('doc')
   async lichSuDoc(
     @Param('childId', ParseIntPipe) id: number,
@@ -142,5 +177,17 @@ export class GiaDinhController {
   @Delete('du-lieu')
   async xoa(@Param('childId', ParseIntPipe) id: number, @Req() req: JwtReq) {
     return this.svc.xoaDuLieu(await this.svc.beCuaToi(id, req.user));
+  }
+}
+
+/** Trang kết quả công khai — không cần đăng nhập, chỉ cần link có chữ ký. */
+@ApiTags('gia-dinh')
+@Controller('ket-qua-cong-khai')
+export class KetQuaCongKhaiController {
+  constructor(private readonly svc: GiaDinhService) {}
+
+  @Get(':token')
+  xem(@Param('token') token: string) {
+    return this.svc.xemKetQuaCongKhai(token);
   }
 }

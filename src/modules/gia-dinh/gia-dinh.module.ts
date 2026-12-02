@@ -6,11 +6,15 @@ import { QuizAttempt } from '../attempts/entities/quiz-attempt.entity';
 import { AttemptAnswer } from '../attempts/entities/attempt-answer.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { MailModule } from '../mail/mail.module';
+import { NhacModule } from '../nhac/nhac.module';
 import { ViCuaBe } from './entities/vi-cua-be.entity';
 import { CaiDatGiaDinh } from './entities/cai-dat-gia-dinh.entity';
 import { NhatKyBe } from './entities/nhat-ky-be.entity';
 import { GiaDinhService } from './gia-dinh.service';
-import { GiaDinhController } from './gia-dinh.controller';
+import {
+  GiaDinhController,
+  KetQuaCongKhaiController,
+} from './gia-dinh.controller';
 
 @Module({
   imports: [
@@ -25,8 +29,9 @@ import { GiaDinhController } from './gia-dinh.controller';
     ]),
     NotificationsModule,
     MailModule,
+    NhacModule,
   ],
-  controllers: [GiaDinhController],
+  controllers: [GiaDinhController, KetQuaCongKhaiController],
   providers: [GiaDinhService],
   exports: [GiaDinhService],
 })

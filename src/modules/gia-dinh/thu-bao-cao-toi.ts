@@ -11,6 +11,7 @@ export type BaoCaoToi = {
   cauSai: string[];
   doc: { ten: string; diem: number }[];
   choiCung: boolean;
+  tapTrung?: { phut: number; roiMan: number; phien: number } | null;
 };
 
 const esc = (s: string) =>
@@ -56,6 +57,10 @@ export function thuBaoCaoToi(bc: BaoCaoToi, web: string) {
   if (bc.canOn) dong.push(`Cần ôn: ${bc.canOn}`);
   for (const x of bc.doc) dong.push(`Đọc "${x.ten}": ${x.diem}/100`);
   if (bc.choiCung) dong.push('Đã chơi cùng bố mẹ hôm nay');
+  if (bc.tapTrung)
+    dong.push(
+      `Tập trung ${bc.tapTrung.phut} phút (${bc.tapTrung.phien} phiên), rời màn hình ${bc.tapTrung.roiMan} lần`,
+    );
   const link = `${web}/gia-dinh`;
 
   const text = [

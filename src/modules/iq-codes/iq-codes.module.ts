@@ -12,6 +12,10 @@ import { MailModule } from '../mail/mail.module';
 import { UsersModule } from '../users/users.module';
 import { IqCodesService } from './iq-codes.service';
 import { IqCodesController } from './iq-codes.controller';
+import { NhacDonTreoService } from './nhac-don-treo.service';
+import { NhacDonTreo } from '../nhac/entities/nhac-don-treo.entity';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { NhacModule } from '../nhac/nhac.module';
 
 @Module({
   imports: [
@@ -20,12 +24,15 @@ import { IqCodesController } from './iq-codes.controller';
       IqEntitlement,
       IqOrder,
       Subscription,
+      NhacDonTreo,
     ]),
     ConfigModule,
     MailModule,
     UsersModule,
+    NotificationsModule,
+    NhacModule,
   ],
-  providers: [IqCodesService, IqOrdersService, PayosService],
+  providers: [IqCodesService, IqOrdersService, PayosService, NhacDonTreoService],
   controllers: [IqCodesController, IqOrdersController],
 })
 export class IqCodesModule {}

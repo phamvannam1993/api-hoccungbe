@@ -9,9 +9,17 @@ export class MillionaireController {
 
   @Get('session')
   @ApiOperation({ summary: 'Bốc bộ câu cho một ván (không kèm đáp án)' })
-  session(@Query('grade') grade: string, @Query('mode') mode?: string) {
+  session(
+    @Query('grade') grade: string,
+    @Query('mode') mode?: string,
+    @Query('bai') bai?: string,
+  ) {
     const m = mode === 'speed' || mode === 'boss' ? mode : 'classic';
-    return this.service.session(Number(grade) || 1, m);
+    const lessonIds = (bai ?? '')
+      .split(',')
+      .map(Number)
+      .filter((x) => Number.isInteger(x) && x > 0);
+    return this.service.session(Number(grade) || 1, m, lessonIds);
   }
 
   @Post('check')
