@@ -2,7 +2,7 @@ import { Column, Entity, Index } from 'typeorm';
 import { BaseEntityCommon } from '../../../common/entities/base.entity';
 
 /**
- * Nhật ký hoạt động ngoài bài trắc nghiệm: chấm đọc, chơi cùng bố mẹ, gửi báo cáo tối.
+ * Nhật ký hoạt động ngoài bài trắc nghiệm: chấm đọc, chơi cùng bố mẹ, phiên tập trung, gửi báo cáo tối.
  * `ngay` (YYYY-MM-DD giờ VN) + UNIQUE (childId, loai, ngay, ma) để chống cộng sao hai lần
  * và để báo cáo tối chỉ gửi một lần dù chạy nhiều máy chủ.
  */
@@ -13,7 +13,7 @@ export class NhatKyBe extends BaseEntityCommon {
   childId: number;
 
   @Column({ type: 'varchar', length: 20 })
-  loai: 'doc' | 'choi-cung' | 'bao-cao-toi';
+  loai: 'doc' | 'choi-cung' | 'bao-cao-toi' | 'tap-trung';
 
   @Column({ type: 'varchar', length: 10 })
   ngay: string;

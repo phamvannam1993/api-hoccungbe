@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'crypto';
 import {
   BadRequestException,
   Injectable,
@@ -15,6 +16,7 @@ import { QuizAttempt } from '../attempts/entities/quiz-attempt.entity';
 import { AttemptAnswer } from '../attempts/entities/attempt-answer.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MailService } from '../mail/mail.service';
+import { DayService } from '../nhac/day.service';
 import { ViCuaBe } from './entities/vi-cua-be.entity';
 import {
   BaiGiao,
@@ -70,6 +72,7 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
     private readonly config: ConfigService,
+    private readonly day: DayService,
   ) {}
 
   /* ── Quyền ─────────────────────────────────────────────────────────────── */
@@ -330,6 +333,282 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /* ── Phiên tập trung ──────────────────────────────────────────────────── */
+
+  /**
+   * Ghi một phiên tập trung: số giây con ở lại màn hình, số lần rời màn hình, kết quả trò chú ý.
+   * "Tập trung" là điểm yếu phụ huynh chọn nhiều nhất (42/128 hồ sơ, 02/12/2026).
+   * `diem` = phút tập trung (làm tròn); mỗi phiên một dòng (ma = mốc bắt đầu).
+   */
+  async ghiTapTrung(be: ChildProfile, body: Record<string, unknown>) {
+    const giay = soNguyen(body.giay, 0, 3600) ?? 0;
+    const roiMan = soNguyen(body.roiMan, 0, 999) ?? 0;
+    const batDau =
+      soNguyen(body.batDau, 0, Number.MAX_SAFE_INTEGER) ?? Date.now();
+    if (giay < 30) throw new BadRequestException('Phiên quá ngắn');
+    const chiTiet = {
+      giay,
+      roiMan,
+      vong: soNguyen(body.vong, 0, 999) ?? 0,
+      schulteGiay: soNguyen(body.schulteGiay, 0, 3600) ?? null,
+      nghePhanTram: soNguyen(body.nghePhanTram, 0, 100) ?? null,
+    };
+    await this.nhatKy.upsert(
+      {
+        childId: be.id,
+        loai: 'tap-trung',
+        ngay: ngayVN(new Date(batDau)),
+        ma: String(batDau),
+        diem: Math.round(giay / 60),
+        chiTiet,
+      },
+      ['childId', 'loai', 'ngay', 'ma'],
+    );
+    // +2 sao cho phiên đủ 10 phút, tối đa một lần mỗi ngày.
+    const vi =
+      giay >= 540
+        ? await this.congSao(be.id, 2, `tap-trung:${ngayVN()}`)
+        : await this.docVi(be.id);
+    return { ok: true, vi };
+  }
+
+  lichSuTapTrung(childId: number) {
+    return this.nhatKy.find({
+      where: { childId, loai: 'tap-trung' },
+      order: { createdAt: 'DESC' },
+      take: 30,
+    });
+  }
+
+  /* ── Bằng chứng tiến bộ ───────────────────────────────────────────────── */
+
+  /**
+   * So 30 ngày gần nhất với 30 ngày trước đó — tiến bộ của CHÍNH bé, không so với bạn khác.
+   * Theo môn: tỉ lệ câu đúng, số bài, số lượt làm mức khó; bài tiến bộ nhiều nhất (lần đầu → tốt nhất);
+   * tập trung: phút trung bình 5 phiên gần nhất so với 5 phiên trước.
+   */
+  async tienBo(childId: number, bay = new Date()) {
+    const ngay = 30 * 86_400_000;
+    const moc1 = new Date(bay.getTime() - ngay);
+    const moc0 = new Date(bay.getTime() - 2 * ngay);
+    const ds = await this.attempts
+      .createQueryBuilder('a')
+      .leftJoin('lessons', 'l', 'l.id = a.lessonId')
+      .leftJoin('courses', 'c', 'c.id = l.courseId')
+      .select([
+        'a.lessonId AS lessonId',
+        'a.score AS score',
+        'a.correctCount AS dung',
+        'a.totalQuestions AS tong',
+        'a.difficultyLevel AS muc',
+        'a.createdAt AS luc',
+        'l.title AS ten',
+        'c.courseType AS mon',
+      ])
+      .where('a.childId = :id AND a.createdAt >= :tu', {
+        id: childId,
+        tu: moc0,
+      })
+      .orderBy('a.createdAt', 'ASC')
+      .getRawMany<{
+        lessonId: number;
+        score: string;
+        dung: number;
+        tong: number;
+        muc: string | null;
+        luc: Date | string;
+        ten: string | null;
+        mon: string | null;
+      }>();
+
+    const ky = (d: (typeof ds)[number]) =>
+      new Date(d.luc).getTime() >= moc1.getTime() ? 'nay' : 'truoc';
+    const theoMon: Record<
+      string,
+      {
+        nay: { dung: number; tong: number; bai: number; kho: number };
+        truoc: { dung: number; tong: number; bai: number; kho: number };
+      }
+    > = {};
+    for (const d of ds) {
+      const mon = d.mon ?? 'other';
+      theoMon[mon] ??= {
+        nay: { dung: 0, tong: 0, bai: 0, kho: 0 },
+        truoc: { dung: 0, tong: 0, bai: 0, kho: 0 },
+      };
+      const o = theoMon[mon][ky(d)];
+      o.dung += Number(d.dung || 0);
+      o.tong += Number(d.tong || 0);
+      o.bai += 1;
+      if (d.muc === 'hard') o.kho += 1;
+    }
+    const pct = (o: { dung: number; tong: number }) =>
+      o.tong ? Math.round((o.dung / o.tong) * 100) : null;
+    const mon = Object.entries(theoMon).map(([k, v]) => ({
+      mon: k,
+      nay: { dungPct: pct(v.nay), bai: v.nay.bai, kho: v.nay.kho },
+      truoc: { dungPct: pct(v.truoc), bai: v.truoc.bai, kho: v.truoc.kho },
+    }));
+
+    const theoBai = new Map<
+      number,
+      { ten: string; dau: number; tot: number; lan: number }
+    >();
+    for (const d of ds) {
+      const sc = Number(d.score);
+      const b = theoBai.get(d.lessonId);
+      if (!b)
+        theoBai.set(d.lessonId, {
+          ten: d.ten ?? `Bài #${d.lessonId}`,
+          dau: sc,
+          tot: sc,
+          lan: 1,
+        });
+      else {
+        b.tot = Math.max(b.tot, sc);
+        b.lan += 1;
+      }
+    }
+    const baiTienBo = [...theoBai.values()]
+      .filter((b) => b.lan >= 2 && b.tot > b.dau)
+      .sort((a, b) => b.tot - b.dau - (a.tot - a.dau))
+      .slice(0, 5)
+      .map((b) => ({
+        ten: b.ten,
+        dau: Math.round(b.dau),
+        tot: Math.round(b.tot),
+        lan: b.lan,
+      }));
+
+    const tt = await this.nhatKy.find({
+      where: { childId, loai: 'tap-trung' },
+      order: { createdAt: 'DESC' },
+      take: 10,
+    });
+    const tb = (xs: NhatKyBe[]) =>
+      xs.length
+        ? Math.round(
+            xs.reduce(
+              (t, x) => t + Number((x.chiTiet as { giay?: number })?.giay ?? 0),
+              0,
+            ) /
+              xs.length /
+              6,
+          ) / 10
+        : null;
+    const roi = (xs: NhatKyBe[]) =>
+      xs.length
+        ? Math.round(
+            (xs.reduce(
+              (t, x) =>
+                t + Number((x.chiTiet as { roiMan?: number })?.roiMan ?? 0),
+              0,
+            ) /
+              xs.length) *
+              10,
+          ) / 10
+        : null;
+    return {
+      mon,
+      baiTienBo,
+      tapTrung: {
+        phutNay: tb(tt.slice(0, 5)),
+        phutTruoc: tb(tt.slice(5, 10)),
+        roiNay: roi(tt.slice(0, 5)),
+        roiTruoc: roi(tt.slice(5, 10)),
+      },
+    };
+  }
+
+  /* ── "Gửi cô": link kết quả công khai ─────────────────────────────────── */
+
+  private khoaKy(): string {
+    return `gui-co:${this.config.get<string>('JWT_SECRET') || 'supersecretkey'}`;
+  }
+
+  /**
+   * Link kết quả ôn bài một ngày để phụ huynh gửi vào nhóm lớp (giáo viên hay nêu tên bé chưa làm bài).
+   * Không lưu DB: token = base64url(childId.ngay.hetHan) + chữ ký HMAC. Hết hạn sau 7 ngày.
+   * Trang công khai chỉ hiện TÊN GỌI + số liệu bài làm của ngày đó — không ảnh, không ngày sinh, không tài khoản.
+   */
+  taoLinkGuiCo(
+    be: ChildProfile,
+    ngay = ngayVN(),
+  ): { token: string; hetHan: string } {
+    const het = Date.now() + 7 * 86_400_000;
+    const tho = Buffer.from(`${be.id}.${ngay}.${het}`).toString('base64url');
+    const ky = createHmac('sha256', this.khoaKy())
+      .update(tho)
+      .digest('base64url')
+      .slice(0, 22);
+    return { token: `${tho}.${ky}`, hetHan: new Date(het).toISOString() };
+  }
+
+  async xemKetQuaCongKhai(token: string) {
+    const [tho, ky] = String(token).split('.');
+    const dung =
+      tho && ky
+        ? createHmac('sha256', this.khoaKy())
+            .update(tho)
+            .digest('base64url')
+            .slice(0, 22)
+        : '';
+    if (
+      !dung ||
+      dung.length !== ky.length ||
+      !timingSafeEqual(Buffer.from(dung), Buffer.from(ky))
+    ) {
+      throw new NotFoundException('Link không đúng hoặc đã hết hạn');
+    }
+    const [id, ngay, het] = Buffer.from(tho, 'base64url').toString().split('.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay) || Number(het) < Date.now())
+      throw new NotFoundException('Link không đúng hoặc đã hết hạn');
+    const be = await this.children.findOne({ where: { id: Number(id) } });
+    if (!be) throw new NotFoundException('Link không đúng hoặc đã hết hạn');
+    const [dau, cuoi] = khoangNgayVN(ngay);
+    const bai = await this.attempts
+      .createQueryBuilder('a')
+      .leftJoin('lessons', 'l', 'l.id = a.lessonId')
+      .leftJoin('courses', 'c', 'c.id = l.courseId')
+      .select([
+        'l.title AS ten',
+        'c.title AS khoa',
+        'a.correctCount AS dung',
+        'a.totalQuestions AS tong',
+        'a.timeSpentSec AS giay',
+      ])
+      .where(
+        'a.childId = :id AND a.createdAt >= :dau AND a.createdAt < :cuoi',
+        { id: be.id, dau, cuoi },
+      )
+      .orderBy('a.createdAt', 'ASC')
+      .getRawMany<{
+        ten: string | null;
+        khoa: string | null;
+        dung: number;
+        tong: number;
+        giay: number;
+      }>();
+    const doc = await this.nhatKy.find({
+      where: { childId: be.id, ngay, loai: 'doc' },
+    });
+    return {
+      ten: be.nickname || be.fullName.split(' ').slice(-1)[0],
+      ngay,
+      bai: bai.map((b) => ({
+        ten: b.ten ?? 'Bài ôn',
+        khoa: b.khoa ?? '',
+        dung: Number(b.dung),
+        tong: Number(b.tong),
+        phut: Math.round(Number(b.giay || 0) / 60),
+      })),
+      doc: doc.map((d) => ({
+        ten: (d.chiTiet as { ten?: string })?.ten ?? d.ma,
+        diem: d.diem,
+      })),
+    };
+  }
+
   /* ── Báo cáo tối ──────────────────────────────────────────────────────── */
 
   async lapBaoCao(be: ChildProfile, ngay = ngayVN()): Promise<BaoCaoToi> {
@@ -373,7 +652,11 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
       : [];
 
     const nk = await this.nhatKy.find({
-      where: { childId: be.id, ngay, loai: In(['doc', 'choi-cung']) },
+      where: {
+        childId: be.id,
+        ngay,
+        loai: In(['doc', 'choi-cung', 'tap-trung']),
+      },
     });
     const doc = nk.filter((x) => x.loai === 'doc');
     const tongCau = bai.reduce((s, b) => s + Number(b.tong || 0), 0);
@@ -412,6 +695,18 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
         diem: d.diem,
       })),
       choiCung: nk.some((x) => x.loai === 'choi-cung' && x.diem < 3),
+      tapTrung: (() => {
+        const ds = nk.filter((x) => x.loai === 'tap-trung');
+        if (!ds.length) return null;
+        const ct = ds.map(
+          (x) => x.chiTiet as { giay?: number; roiMan?: number },
+        );
+        return {
+          phut: Math.round(ct.reduce((t, c) => t + (c.giay ?? 0), 0) / 60),
+          roiMan: ct.reduce((t, c) => t + (c.roiMan ?? 0), 0),
+          phien: ds.length,
+        };
+      })(),
     };
   }
 
@@ -453,7 +748,12 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
           text: thu.text,
         })
       : false;
-    return { mail, app: true, daGui: false };
+    const day = await this.day.guiChoNguoi(be.userId, {
+      title: thu.subject,
+      body: thu.tomTat.slice(0, 180),
+      url: duongBaoCaoToi(be.id, ngay),
+    });
+    return { mail, app: true, day, daGui: false };
   }
 
   /** Bố mẹ bấm "Gửi thử": tối đa 1 lần / 10 phút / bé để không thành công cụ spam thư. */

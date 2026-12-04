@@ -21,6 +21,7 @@
     "db:challenges:table": "ts-node -r tsconfig-paths/register src/database/create-challenge-scores-table.ts",
     "db:challenges:daily": "ts-node -r tsconfig-paths/register src/database/create-challenge-daily-table.ts",
     "db:gia-dinh:tables": "ts-node -r tsconfig-paths/register src/database/create-gia-dinh-tables.ts",
+    "db:nhac:tables": "ts-node -r tsconfig-paths/register src/database/create-nhac-tables.ts",
     "seed:iq-lop1": "ts-node -r tsconfig-paths/register src/database/seed-iq-lop1.ts",
     "seed:iq-lop2": "ts-node -r tsconfig-paths/register src/database/seed-iq-lop2.ts",
     "seed:iq-lop3": "ts-node -r tsconfig-paths/register src/database/seed-iq-lop3.ts",
@@ -85,7 +86,8 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "swagger-ui-express": "^5.0.1",
-    "typeorm": "^0.3.28"
+    "typeorm": "^0.3.28",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -99,6 +101,7 @@
     "@types/node": "^24.0.0",
     "@types/passport-jwt": "^4.0.1",
     "@types/supertest": "^7.0.0",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
     "eslint-plugin-prettier": "^5.2.2",

@@ -41,6 +41,7 @@ import { PlacementModule } from './modules/placement/placement.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { BatchModule } from './modules/batch/batch.module';
 import { GiaDinhModule } from './modules/gia-dinh/gia-dinh.module';
+import { NhacModule } from './modules/nhac/nhac.module';
 
 @Module({
   imports: [
@@ -96,6 +97,7 @@ import { GiaDinhModule } from './modules/gia-dinh/gia-dinh.module';
     ReportsModule,
     BatchModule,
     GiaDinhModule,
+    NhacModule,
     TopicsModule,
     ExamsModule,
     ArticlesModule,

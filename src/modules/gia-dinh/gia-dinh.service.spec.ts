@@ -36,6 +36,7 @@ function taoSvc(children: unknown[] = []) {
     {} as never,
     {} as never,
     { get: () => undefined } as never,
+    {} as never,
   );
   return { svc, vi };
 }
@@ -126,5 +127,44 @@ describe('khoangNgayVN', () => {
     const [dau, cuoi] = khoangNgayVN('2026-12-01');
     expect(dau.toISOString()).toBe('2026-11-30T17:00:00.000Z');
     expect(cuoi.getTime() - dau.getTime()).toBe(86_400_000);
+  });
+});
+
+describe('Link "Gửi cô"', () => {
+  const qb = { leftJoin: () => qb, select: () => qb, where: () => qb, orderBy: () => qb, getRawMany: () => Promise.resolve([{ ten: 'Bài 3', khoa: 'Toán lớp 2', dung: 9, tong: 10, giay: 300 }]) };
+  const svc = new GiaDinhService(
+    { findOne: () => Promise.resolve({ id: 7, userId: 1, fullName: 'Nguyễn Văn An', nickname: null }) } as never,
+    {} as never,
+    { createQueryBuilder: () => qb } as never,
+    {} as never, {} as never, {} as never,
+    { find: () => Promise.resolve([]) } as never,
+    {} as never, {} as never,
+    { get: () => 'bi-mat-thu' } as never,
+    {} as never,
+  );
+
+  it('link đúng mở được, chỉ lộ tên gọi + số liệu', async () => {
+    const { token } = svc.taoLinkGuiCo({ id: 7 } as never, '2026-12-02');
+    const kq = await svc.xemKetQuaCongKhai(token);
+    expect(kq).toEqual({ ten: 'An', ngay: '2026-12-02', bai: [{ ten: 'Bài 3', khoa: 'Toán lớp 2', dung: 9, tong: 10, phut: 5 }], doc: [] });
+  });
+
+  it('sửa token (đổi bé khác) thì bị chặn', async () => {
+    const { token } = svc.taoLinkGuiCo({ id: 7 } as never, '2026-12-02');
+    const [, ky] = token.split('.');
+    const gia = `${Buffer.from('8.2026-12-02.' + (Date.now() + 1e9)).toString('base64url')}.${ky}`;
+    await expect(svc.xemKetQuaCongKhai(gia)).rejects.toThrow('Link không đúng');
+    await expect(svc.xemKetQuaCongKhai('rac')).rejects.toThrow('Link không đúng');
+  });
+
+  it('hết hạn sau 7 ngày', async () => {
+    const that = Date.now;
+    const { token } = svc.taoLinkGuiCo({ id: 7 } as never, '2026-12-02');
+    Date.now = () => that() + 8 * 86_400_000;
+    try {
+      await expect(svc.xemKetQuaCongKhai(token)).rejects.toThrow('hết hạn');
+    } finally {
+      Date.now = that;
+    }
   });
 });
