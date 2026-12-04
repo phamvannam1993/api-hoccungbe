@@ -20,6 +20,7 @@
     "db:millionaire:answers": "ts-node -r tsconfig-paths/register src/database/create-millionaire-answers.ts",
     "db:challenges:table": "ts-node -r tsconfig-paths/register src/database/create-challenge-scores-table.ts",
     "db:challenges:daily": "ts-node -r tsconfig-paths/register src/database/create-challenge-daily-table.ts",
+    "db:challenges:rooms": "ts-node -r tsconfig-paths/register src/database/create-challenge-rooms-tables.ts",
     "db:gia-dinh:tables": "ts-node -r tsconfig-paths/register src/database/create-gia-dinh-tables.ts",
     "db:nhac:tables": "ts-node -r tsconfig-paths/register src/database/create-nhac-tables.ts",
     "seed:iq-lop1": "ts-node -r tsconfig-paths/register src/database/seed-iq-lop1.ts",
