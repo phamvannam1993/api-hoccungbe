@@ -110,15 +110,25 @@ export class MillionaireService {
    * Bốc bộ câu cho một ván. Trộn kỹ năng để đúng tinh thần "thi kiến thức tổng
    * hợp", nhưng độ khó thì theo đúng kế hoạch của từng chế độ.
    */
-  async session(grade: number, mode: Mode = 'classic') {
+  async session(grade: number, mode: Mode = 'classic', lessonIds: number[] = []) {
     const plan = MODE_PLAN[mode] ?? MODE_PLAN.classic;
     const skillById = await this.skillMap();
+    // "Triệu phú theo bài trên lớp": chỉ lấy câu thuộc kỹ năng của các bài này; thiếu thì bù câu chung.
+    const kyNangBai: number[] = lessonIds.length
+      ? (
+          await this.questions.manager.query<Array<{ skillId: number }>>(
+            'SELECT DISTINCT skillId FROM lesson_skills WHERE lessonId IN (?)',
+            [lessonIds.slice(0, 10)],
+          )
+        ).map((r) => Number(r.skillId))
+      : [];
 
     // Bốc dư ở mỗi bậc để còn chỗ tránh trùng nhóm và cho quyền "đổi câu".
     const need = new Map<number, number>();
     for (const b of plan) need.set(b, (need.get(b) ?? 0) + 1);
 
     const pool = new Map<number, SkillQuestion[]>();
+    const poolBai = new Map<number, SkillQuestion[]>();
     await Promise.all(
       [...need.entries()].map(async ([bac, n]) => {
         pool.set(
@@ -132,6 +142,17 @@ export class MillionaireService {
             .limit(n * 4)
             .getMany(),
         );
+        if (kyNangBai.length)
+          poolBai.set(
+            bac,
+            await this.questions
+              .createQueryBuilder('q')
+              .where('q.grade = :g AND q.difficultyScore = :b AND q.isActive = 1', { g: grade, b: bac })
+              .andWhere('q.skillId IN (:...sk)', { sk: kyNangBai })
+              .orderBy('RAND()')
+              .limit(n * 4)
+              .getMany(),
+          );
       }),
     );
 
@@ -142,8 +163,12 @@ export class MillionaireService {
     for (const bac of plan) {
       // Ưu tiên đúng bậc; hết câu thì lấy bậc gần nhất để thang không bị hụt.
       let q: SkillQuestion | undefined;
-      for (const b of nearestBands(bac)) {
-        q = (pool.get(b) ?? []).find((x) => !usedIds.has(x.id) && !usedGroups.has(x.variantGroup));
+      const conTrong = (x: SkillQuestion) => !usedIds.has(x.id) && !usedGroups.has(x.variantGroup);
+      for (const kho of kyNangBai.length ? [poolBai, pool] : [pool]) {
+        for (const b of nearestBands(bac)) {
+          q = (kho.get(b) ?? []).find(conTrong);
+          if (q) break;
+        }
         if (q) break;
       }
       if (!q) continue;
@@ -158,6 +183,7 @@ export class MillionaireService {
       prizes: PRIZES,
       safeLevels: SAFE_LEVELS,
       questions: picked.map((q) => this.toPublic(q, skillById)),
+      theoBai: kyNangBai.length > 0,
     };
   }
 
