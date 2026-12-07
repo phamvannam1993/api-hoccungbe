@@ -3,6 +3,7 @@
  * Batch phải sinh audio cho ĐÚNG text mà FE gửi tới /api/tts, nếu không sẽ đọc sai (vd "5 B1")
  * và cacheKey không khớp read path. Giữ y hệt logic FE.
  */
+import { docDaySo } from './doc-day-so';
 const VI_NUMBERS: Record<number, string> = {
   0: 'không', 1: 'một', 2: 'hai', 3: 'ba', 4: 'bốn', 5: 'năm',
   6: 'sáu', 7: 'bảy', 8: 'tám', 9: 'chín', 10: 'mười',
@@ -23,7 +24,8 @@ function numToVi(n: number): string {
 }
 
 export function preprocessTTS(text: string): string {
-  return text
+  // Dãy số "1 - 2 - ... - 5": dấu gạch là ngắt nghỉ, không phải "trừ" (giống FE app/lib/docDaySo.ts)
+  return docDaySo(text)
     .replace(/[\u{1F000}-\u{1FFFF}|\u{2600}-\u{27BF}|\u{1F300}-\u{1F9FF}|\u{FE00}-\u{FE0F}|\u{200D}]/gu, '')
     .replace(/[Dd]ấu\s+nào\s+đúng\?\s*(\d+)\s*_\s*(\d+)/g, (_m, a, b) =>
       `${numToVi(parseInt(a))} lớn hơn, bé hơn hay bằng ${numToVi(parseInt(b))}?`,

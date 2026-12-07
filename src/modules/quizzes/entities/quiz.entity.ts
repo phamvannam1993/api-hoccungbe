@@ -1,4 +1,5 @@
-import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
+import { AfterLoad, Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
+import { chuanHoaLuaChon, GIU_DANG_DOI_TUONG } from '../../../common/luaChon';
 import { BaseEntityCommon } from '../../../common/entities/base.entity';
 import { Lesson } from '../../lessons/entities/lesson.entity';
 
@@ -96,4 +97,12 @@ export class Quiz extends BaseEntityCommon {
   @ManyToOne(() => Lesson, (lesson) => lesson.quizzes, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'lessonId' })
   lesson: Lesson;
+
+  /** Lựa chọn lưu dạng đối tượng {A:'…'} / chuỗi JSON / mảng chữ → [{ key, text }] (xem common/luaChon.ts). */
+  @AfterLoad()
+  chuanHoaSauKhiDoc() {
+    // Câu đếm / bảng điền số cố ý lưu dạng đối tượng ({d1:'🟥'}) và trang đã đọc đúng dạng đó → giữ nguyên.
+    if (this.optionsJson == null || GIU_DANG_DOI_TUONG.has(this.questionType)) return;
+    this.optionsJson = chuanHoaLuaChon(this.optionsJson) ?? this.optionsJson;
+  }
 }
