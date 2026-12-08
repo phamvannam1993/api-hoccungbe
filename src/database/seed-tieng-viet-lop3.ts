@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { viTriDapAn } from './tv4/khung';
 
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
@@ -113,13 +114,13 @@ type Diff = 'easy' | 'medium' | 'hard';
 type QSeed = { ex: number; type: string; text: string; opts: unknown; ans: unknown; diff: Diff; expl?: string };
 
 // helper tạo câu trắc nghiệm 1 đáp án
-const sc = (ex: number, diff: Diff, text: string, options: string[], correctIdx: number, expl?: string): QSeed => ({
-  ex, diff, type: 'single_choice',
-  text,
-  opts: options.map((t, i) => ({ key: String.fromCharCode(65 + i), text: t })),
-  ans: String.fromCharCode(65 + correctIdx),
-  expl,
-});
+// Trang làm bài không xáo lựa chọn → đáp án đúng đặt ở vị trí băm theo nội dung câu (như doi-vi-tri-dap-an-lop3.ts đã áp lên DB).
+const sc = (ex: number, diff: Diff, text: string, options: string[], correctIdx: number, expl?: string): QSeed => {
+  const vt = viTriDapAn(text, options.length);
+  const ds = options.filter((_, i) => i !== correctIdx);
+  ds.splice(vt, 0, options[correctIdx]);
+  return { ex, diff, type: 'single_choice', text, opts: ds.map((t, i) => ({ key: String.fromCharCode(65 + i), text: t })), ans: String.fromCharCode(65 + vt), expl };
+};
 // helper câu đúng/sai
 const tf = (ex: number, diff: Diff, text: string, answer: boolean, expl?: string): QSeed => ({ ex, diff, type: 'true_false', text, opts: null, ans: answer, expl });
 // helper điền khuyết (1 chỗ trống [b1])

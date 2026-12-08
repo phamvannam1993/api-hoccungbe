@@ -28,6 +28,7 @@ import { IqIconsModule } from './modules/iq-icons/iq-icons.module';
 import { IqCodesModule } from './modules/iq-codes/iq-codes.module';
 import { ChallengesModule } from './modules/challenges/challenges.module';
 import { TtsModule } from './modules/tts/tts.module';
+import { ThiDauModule } from './modules/thi-dau/thi-dau.module';
 import { AttemptsModule } from './modules/attempts/attempts.module';
 import { StreaksModule } from './modules/streaks/streaks.module';
 import { RecommendationsModule } from './modules/recommendations/recommendations.module';
@@ -112,6 +113,7 @@ import { NhacModule } from './modules/nhac/nhac.module';
     ChallengesModule,
     DocumentsModule,
     TtsModule,
+    ThiDauModule,
   ],
 })
 export class AppModule {}
