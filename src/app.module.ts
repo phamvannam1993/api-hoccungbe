@@ -14,6 +14,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { GamesModule } from './modules/games/games.module';
 import { PlayModule } from './modules/play/play.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { QuanTriModule } from './modules/quan-tri/quan-tri.module';
 import { VolumesModule } from './modules/volumes/volumes.module';
 import { TopicsModule } from './modules/topics/topics.module';
 import { ExamsModule } from './modules/exams/exams.module';
@@ -105,6 +106,7 @@ import { NhacModule } from './modules/nhac/nhac.module';
     UploadModule,
     MediaModule,
     FeedbackModule,
+    QuanTriModule,
     MiniGamesModule,
     CategoriesModule,
     VocabImagesModule,
