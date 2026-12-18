@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -69,7 +70,15 @@ export class UsersController {
     description: 'Lấy danh sách user thành công',
     type: [User],
   })
-  async findAll() {
+  async findAll(@Query('page') page?: string, @Query('limit') limit?: string) {
+    // Có page / limit → một trang { data, total, page, limit } (trang admin Người dùng).
+    // Không có → cả danh sách như cũ (giữ cho nơi gọi cũ).
+    if (page !== undefined || limit !== undefined) {
+      const p = Math.max(1, Math.floor(Number(page)) || 1);
+      const l = Math.min(100, Math.max(1, Math.floor(Number(limit)) || 20));
+      const kq = await this.usersService.findPage(p, l);
+      return { ...kq, data: kq.data.map((u) => this.congKhai(u)) };
+    }
     return (await this.usersService.findAll()).map((u) => this.congKhai(u));
   }
 
