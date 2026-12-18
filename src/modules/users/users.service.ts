@@ -59,6 +59,18 @@ export class UsersService {
     });
   }
 
+  /* Một trang danh sách cho admin (trang Người dùng có phân trang). Không kéo quan hệ:
+   * bảng chỉ cần các cột của chính user — findAll() nạp children / subscriptions /
+   * createdCourses của mọi người, nặng dần khi số user tăng. */
+  async findPage(page: number, limit: number): Promise<{ data: User[]; total: number; page: number; limit: number }> {
+    const [data, total] = await this.usersRepository.findAndCount({
+      order: { createdAt: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    return { data, total, page, limit };
+  }
+
   async findOne(id: number): Promise<User> {
     const user = await this.usersRepository.findOne({
       where: { id },
