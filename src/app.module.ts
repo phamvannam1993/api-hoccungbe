@@ -44,6 +44,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { BatchModule } from './modules/batch/batch.module';
 import { GiaDinhModule } from './modules/gia-dinh/gia-dinh.module';
 import { NhacModule } from './modules/nhac/nhac.module';
+import { HoatDongModule } from './modules/hoat-dong/hoat-dong.module';
 
 @Module({
   imports: [
@@ -100,6 +101,7 @@ import { NhacModule } from './modules/nhac/nhac.module';
     BatchModule,
     GiaDinhModule,
     NhacModule,
+    HoatDongModule,
     TopicsModule,
     ExamsModule,
     ArticlesModule,
