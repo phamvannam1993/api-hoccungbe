@@ -13,7 +13,13 @@ export class NhatKyBe extends BaseEntityCommon {
   childId: number;
 
   @Column({ type: 'varchar', length: 20 })
-  loai: 'doc' | 'choi-cung' | 'bao-cao-toi' | 'tap-trung';
+  loai:
+    | 'doc'
+    | 'choi-cung'
+    | 'bao-cao-toi'
+    | 'tap-trung'
+    | 'nhac-nghi'
+    | 'bao-cao-tuan';
 
   @Column({ type: 'varchar', length: 10 })
   ngay: string;
