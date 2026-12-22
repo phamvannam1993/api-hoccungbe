@@ -24,7 +24,13 @@ import {
   QuaBoMe,
 } from './entities/cai-dat-gia-dinh.entity';
 import { NhatKyBe } from './entities/nhat-ky-be.entity';
-import { gioVN, khoangNgayVN, ngayVN } from './gio-vn';
+import { congNgay, gioVN, khoangNgayVN, ngayVN, thuCuaNgay } from './gio-vn';
+import {
+  thuBaoCaoTuan,
+  thuNhacNghi,
+  type BaoCaoTuan,
+  type Thu,
+} from './thu-nhac';
 import {
   duongBaoCaoToi,
   thuBaoCaoToi,
@@ -37,6 +43,11 @@ const SAO_CHOI_CUNG = 5;
 const TOI_DA_MANG = 5000; // chặn mảng phình vô hạn từ máy khách
 const GIO_GUI = '20:30';
 const GIO_HET = '22:30';
+// Nhắc khi bé nghỉ: gửi trước giờ học buổi tối để bố mẹ kịp nhắc con.
+const GIO_NHAC = '18:30';
+const GIO_NHAC_HET = '20:30';
+/** Nghỉ đúng bấy nhiêu ngày thì nhắc (mỗi mốc một lần) — không nhắc dồn dập mỗi ngày. */
+const MOC_NGHI = [3, 7];
 
 function hopMang(a: string[] | undefined | null, b: unknown): string[] {
   const s = new Set(a ?? []);
@@ -771,11 +782,14 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
    */
   onModuleInit() {
     if (this.config.get<string>('BAO_CAO_TOI_BAT') !== 'true') return;
-    this.hen = setInterval(
-      () => void this.quetGuiBaoCao().catch((e) => this.log.error(e)),
-      5 * 60_000,
+    this.hen = setInterval(() => {
+      void this.quetGuiBaoCao().catch((e) => this.log.error(e));
+      void this.quetNhacNghi().catch((e) => this.log.error(e));
+      void this.quetBaoCaoTuan().catch((e) => this.log.error(e));
+    }, 5 * 60_000);
+    this.log.log(
+      'Đã bật hẹn giờ thư cho bố mẹ: báo cáo tối 20:30, nhắc nghỉ 18:30, báo cáo tuần tối Chủ nhật.',
     );
-    this.log.log('Đã bật hẹn giờ báo cáo tối (20:30 giờ VN).');
   }
 
   onModuleDestroy() {
@@ -787,6 +801,7 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
     const gio = gioVN();
     if (gio < GIO_GUI || gio >= GIO_HET) return 0;
     const ngay = ngayVN();
+    if (thuCuaNgay(ngay) === 0) return 0; // Chủ nhật: báo cáo tuần thay cho báo cáo tối
     const [dau, cuoi] = khoangNgayVN(ngay);
     const coHoc = await this.attempts
       .createQueryBuilder('a')
@@ -813,6 +828,276 @@ export class GiaDinhService implements OnModuleInit, OnModuleDestroy {
       if (!kq.daGui) n++;
     }
     if (n) this.log.log(`Đã gửi ${n} báo cáo tối.`);
+    return n;
+  }
+
+  /* ── Nhắc khi bé nghỉ + báo cáo tuần ─────────────────────────────────── */
+
+  /** Chiếm khoá (bé, loại, ngày, mã) trong nhật ký; false = đã gửi rồi (máy khác / lần quét trước). */
+  private async chiemKhoa(
+    childId: number,
+    loai: NhatKyBe['loai'],
+    ngay: string,
+    ma = '',
+  ) {
+    try {
+      await this.nhatKy.insert({ childId, loai, ngay, ma, diem: 0 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private web() {
+    return (
+      this.config.get<string>('FRONTEND_URL') || 'https://behayhoc.com'
+    ).replace(/\/$/, '');
+  }
+
+  /** Gửi một thư cho bố mẹ của bé qua cả ba kênh: thông báo trong app, email, đẩy. */
+  private async guiChoBoMe(be: ChildProfile, thu: Thu, href: string) {
+    await this.notifications.create({
+      userId: be.userId,
+      childId: be.id,
+      type: 'report',
+      title: thu.subject,
+      body: thu.tomTat,
+      data: { href },
+    });
+    const nguoi = await this.users.findOne({ where: { id: be.userId } });
+    const mail = nguoi?.email
+      ? await this.mail.send({
+          to: nguoi.email,
+          subject: thu.subject,
+          html: thu.html,
+          text: thu.text,
+        })
+      : false;
+    const day = await this.day.guiChoNguoi(be.userId, {
+      title: thu.subject,
+      body: thu.tomTat.slice(0, 180),
+      url: href,
+    });
+    return { mail, day };
+  }
+
+  /** Bố mẹ đã tắt "Báo cáo tối" thì cũng không nhận nhắc nghỉ / báo cáo tuần. */
+  private async boTat(ids: number[]) {
+    if (!ids.length) return new Set<number>();
+    const tat = await this.caiDat.find({
+      where: { childId: In(ids), baoCaoToi: false },
+      select: ['childId'],
+    });
+    return new Set(tat.map((x) => Number(x.childId)));
+  }
+
+  /**
+   * Bé cần nhắc hôm nay: ngày hoạt động cuối cách đúng 3 hoặc 7 ngày, hoặc tạo hồ sơ 2 ngày trước mà chưa học.
+   * Ngày hoạt động lấy từ hoat_dong_ngay (mọi lượt học/chơi có gửi về máy chủ) và lần ví sao đổi gần nhất.
+   */
+  async beCanNhac(homNay = ngayVN()) {
+    const moc = MOC_NGHI.map((n) => congNgay(homNay, -n));
+    const nghi = await this.attempts.query<{ cid: string; cuoi: string }[]>(
+      `SELECT refId AS cid, DATE_FORMAT(MAX(ngay), '%Y-%m-%d') AS cuoi FROM hoat_dong_ngay
+       WHERE loai = 'be' GROUP BY refId HAVING MAX(ngay) IN (${moc.map(() => '?').join(',')})`,
+      moc,
+    );
+    const [dau, cuoi] = khoangNgayVN(congNgay(homNay, -2));
+    const moi = await this.attempts.query<{ cid: string }[]>(
+      `SELECT c.id AS cid FROM children_profiles c
+       WHERE c.createdAt >= ? AND c.createdAt < ?
+         AND NOT EXISTS (SELECT 1 FROM hoat_dong_ngay h WHERE h.loai = 'be' AND h.refId = c.id)`,
+      [dau, cuoi],
+    );
+    const ds = new Map<number, number>();
+    for (const r of nghi)
+      ds.set(
+        Number(r.cid),
+        Math.round(
+          (Date.parse(`${homNay}T00:00:00Z`) -
+            Date.parse(`${String(r.cuoi).slice(0, 10)}T00:00:00Z`)) /
+            86_400_000,
+        ),
+      );
+    for (const r of moi) ds.set(Number(r.cid), 0);
+    // Trò chơi / Triệu phú chỉ đồng bộ ví sao (không qua hoat_dong_ngay): ví đổi sau mốc nghỉ = bé vẫn chơi.
+    const vi = ds.size
+      ? await this.vi.find({
+          where: { childId: In([...ds.keys()]) },
+          select: ['childId', 'earned', 'updatedAt'],
+        })
+      : [];
+    const saoCua = new Map<number, number>();
+    for (const v of vi) {
+      const id = Number(v.childId);
+      saoCua.set(id, Number(v.earned) || 0);
+      const soNgay = ds.get(id)!;
+      if (
+        v.updatedAt &&
+        ngayVN(v.updatedAt) > congNgay(homNay, -Math.max(1, soNgay))
+      )
+        ds.delete(id);
+    }
+    return [...ds].map(([childId, soNgay]) => ({
+      childId,
+      soNgay,
+      saoDaKiem: saoCua.get(childId) ?? 0,
+    }));
+  }
+
+  async quetNhacNghi() {
+    const gio = gioVN();
+    if (gio < GIO_NHAC || gio >= GIO_NHAC_HET) return 0;
+    const homNay = ngayVN();
+    const can = await this.beCanNhac(homNay);
+    const tat = await this.boTat(can.map((x) => x.childId));
+    let n = 0;
+    for (const c of can) {
+      if (tat.has(c.childId)) continue;
+      if (
+        !(await this.chiemKhoa(
+          c.childId,
+          'nhac-nghi',
+          homNay,
+          String(c.soNgay),
+        ))
+      )
+        continue;
+      const be = await this.children.findOne({ where: { id: c.childId } });
+      if (!be) continue;
+      const [bai] = await this.attempts
+        .createQueryBuilder('a')
+        .leftJoin('lessons', 'l', 'l.id = a.lessonId')
+        .select('l.title', 'ten')
+        .where('a.childId = :id', { id: be.id })
+        .orderBy('a.createdAt', 'DESC')
+        .limit(1)
+        .getRawMany<{ ten: string | null }>();
+      const thu = thuNhacNghi(
+        {
+          ten: be.nickname || be.fullName,
+          soNgay: c.soNgay,
+          saoDaKiem: c.saoDaKiem,
+          baiCuoi: bai?.ten ?? null,
+        },
+        this.web(),
+      );
+      await this.guiChoBoMe(be, thu, '/hoc-hom-nay');
+      n++;
+    }
+    if (n) this.log.log(`Đã gửi ${n} thư nhắc bé nghỉ học.`);
+    return n;
+  }
+
+  /** Số liệu 7 ngày kết thúc ở `ngayCuoi` (tính cả ngày đó). */
+  async lapBaoCaoTuan(
+    be: ChildProfile,
+    ngayCuoi = ngayVN(),
+  ): Promise<BaoCaoTuan> {
+    const ngay = Array.from({ length: 7 }, (_, i) => congNgay(ngayCuoi, i - 6));
+    const [dau] = khoangNgayVN(ngay[0]);
+    const [, cuoi] = khoangNgayVN(ngayCuoi);
+    const [hd, bai, vi, de] = await Promise.all([
+      this.attempts.query<{ ngay: string }[]>(
+        `SELECT DATE_FORMAT(ngay, '%Y-%m-%d') AS ngay FROM hoat_dong_ngay WHERE loai = 'be' AND refId = ? AND ngay BETWEEN ? AND ?`,
+        [be.id, ngay[0], ngayCuoi],
+      ),
+      this.attempts
+        .createQueryBuilder('a')
+        .leftJoin('lessons', 'l', 'l.id = a.lessonId')
+        .select([
+          'a.lessonId AS lessonId',
+          'a.score AS score',
+          'a.correctCount AS dung',
+          'a.totalQuestions AS tong',
+          'a.timeSpentSec AS giay',
+          'l.title AS ten',
+        ])
+        .where(
+          'a.childId = :id AND a.createdAt >= :dau AND a.createdAt < :cuoi',
+          {
+            id: be.id,
+            dau,
+            cuoi,
+          },
+        )
+        .getRawMany<{
+          lessonId: number;
+          score: string;
+          dung: number;
+          tong: number;
+          giay: number;
+          ten: string | null;
+        }>(),
+      this.vi.findOne({ where: { childId: be.id } }),
+      // Đề thi lưu riêng ở thi_lam_bai (bảng tạo khi có lượt nộp đầu tiên — chưa có thì coi như 0).
+      this.attempts
+        .query<{ so: string; diem: string | null; max: string | null }[]>(
+          `SELECT COUNT(*) AS so, SUM(diem) AS diem, SUM(max) AS max FROM thi_lam_bai
+           WHERE childId = ? AND createdAt >= ? AND createdAt < ?`,
+          [be.id, dau, cuoi],
+        )
+        .catch(() => [{ so: '0', diem: null, max: null }]),
+    ]);
+    const tongCau = bai.reduce((s, b) => s + Number(b.tong || 0), 0);
+    const tongDung = bai.reduce((s, b) => s + Number(b.dung || 0), 0);
+    const giay = bai.reduce(
+      (s, b) => s + (Number(b.giay) || Number(b.tong || 0) * 20),
+      0,
+    );
+    // Điểm cao nhất của mỗi bài trong tuần → bài giỏi nhất / bài cần ôn.
+    const theoBai = new Map<number, { ten: string | null; diem: number }>();
+    for (const b of bai) {
+      const cu = theoBai.get(b.lessonId);
+      if (!cu || Number(b.score) > cu.diem)
+        theoBai.set(b.lessonId, { ten: b.ten, diem: Number(b.score) });
+    }
+    const xep = [...theoBai.values()].sort((a, b) => b.diem - a.diem);
+    const ngayHoc = new Set(hd.map((h) => String(h.ngay).slice(0, 10)));
+    return {
+      ten: be.nickname || be.fullName,
+      ngay,
+      ngayHoc: ngay.filter((n) => ngayHoc.has(n)),
+      soBai: theoBai.size,
+      phut: Math.round(giay / 60),
+      tongCau,
+      tongDung,
+      saoDaKiem: Number(vi?.earned) || 0,
+      soDe: Number(de[0]?.so) || 0,
+      diemDe:
+        Number(de[0]?.max) > 0
+          ? Math.round((Number(de[0].diem) / Number(de[0].max)) * 10)
+          : null,
+      gioi: xep[0] && xep[0].diem >= 80 ? xep[0].ten : null,
+      canOn:
+        xep.length > 1 && xep[xep.length - 1].diem < 80
+          ? xep[xep.length - 1].ten
+          : null,
+    };
+  }
+
+  /** Tối Chủ nhật (khung giờ báo cáo tối): gửi báo cáo tuần cho bé có hoạt động trong 7 ngày qua. */
+  async quetBaoCaoTuan() {
+    const gio = gioVN();
+    const ngay = ngayVN();
+    if (thuCuaNgay(ngay) !== 0 || gio < GIO_GUI || gio >= GIO_HET) return 0;
+    const rows = await this.attempts.query<{ cid: string }[]>(
+      `SELECT DISTINCT refId AS cid FROM hoat_dong_ngay WHERE loai = 'be' AND ngay BETWEEN ? AND ?`,
+      [congNgay(ngay, -6), ngay],
+    );
+    const ids = rows.map((r) => Number(r.cid));
+    const tat = await this.boTat(ids);
+    let n = 0;
+    for (const id of ids) {
+      if (tat.has(id) || !(await this.chiemKhoa(id, 'bao-cao-tuan', ngay)))
+        continue;
+      const be = await this.children.findOne({ where: { id } });
+      if (!be) continue;
+      const bc = await this.lapBaoCaoTuan(be, ngay);
+      await this.guiChoBoMe(be, thuBaoCaoTuan(bc, this.web()), '/gia-dinh');
+      n++;
+    }
+    if (n) this.log.log(`Đã gửi ${n} báo cáo tuần.`);
     return n;
   }
 

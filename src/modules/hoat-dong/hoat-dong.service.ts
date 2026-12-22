@@ -193,7 +193,7 @@ export class HoatDongService implements OnModuleInit {
         'nhat_ky_be',
         chen(
           'be',
-          `SELECT childId AS refId, ngay, createdAt AS lanCuoi FROM nhat_ky_be WHERE loai <> 'bao-cao-toi'`,
+          `SELECT childId AS refId, ngay, createdAt AS lanCuoi FROM nhat_ky_be WHERE loai NOT IN ('bao-cao-toi', 'nhac-nghi', 'bao-cao-tuan')`,
         ),
       ],
       [

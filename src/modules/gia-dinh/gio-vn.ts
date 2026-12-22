@@ -21,3 +21,15 @@ export function khoangNgayVN(ngay: string): [Date, Date] {
   const dau = new Date(`${ngay}T00:00:00+07:00`);
   return [dau, new Date(dau.getTime() + 86_400_000)];
 }
+
+/** Cộng/trừ n ngày cho chuỗi YYYY-MM-DD (lịch VN, không lệch múi giờ). */
+export function congNgay(ngay: string, n: number): string {
+  const d = new Date(`${ngay}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Thứ trong tuần của ngày VN: 0 = Chủ nhật … 6 = Thứ bảy. */
+export function thuCuaNgay(ngay: string): number {
+  return new Date(`${ngay}T12:00:00Z`).getUTCDay();
+}
