@@ -14,14 +14,18 @@ import { ngayVN } from '../gia-dinh/gio-vn';
  * uocTinh = 1 — chỉ là ước tính vì dữ liệu cũ bị ghi đè. */
 
 export type Loai = 'be' | 'tk';
-export type MucHoatDong = 'hom-nay' | '7' | '30' | 'lau' | 'chua';
+export type MucHoatDong = 'hom-nay' | '7' | '30' | 'lau' | 'nghi' | 'chua';
 export const MUC_HOAT_DONG: MucHoatDong[] = [
   'hom-nay',
   '7',
   '30',
   'lau',
+  'nghi',
   'chua',
 ];
+
+/** Đã từng học mà nay nghỉ quá ngần này ngày thì xếp vào "cần nhắc". */
+export const NGAY_NGHI = 14;
 
 /** Bé có hoạt động trong ngần này phút thì tính là "đang dùng ngay lúc này". */
 export const PHUT_DANG_DUNG = 15;
@@ -38,7 +42,13 @@ export function congNgay(ngay: string, so: number): string {
 
 /** Các mốc ngày để lọc: hôm nay, đầu cửa sổ 7 ngày và 30 ngày (tính cả hôm nay). */
 export function mocNgay(homNay = ngayVN()) {
-  return { homNay, tu7: congNgay(homNay, -6), tu30: congNgay(homNay, -29) };
+  return {
+    homNay,
+    tu7: congNgay(homNay, -6),
+    tu30: congNgay(homNay, -29),
+    /** Ngày cuối trước mốc này = nghỉ hơn NGAY_NGHI ngày. */
+    moc14: congNgay(homNay, -NGAY_NGHI),
+  };
 }
 
 /** Điều kiện SQL cho bộ lọc mức hoạt động, dựa trên cột ngày cuối `cot` (NULL = chưa từng). */
@@ -56,6 +66,8 @@ export function dieuKienMuc(
       return { sql: `${cot} >= :mTu30`, tham: { mTu30: m.tu30 } };
     case 'lau':
       return { sql: `${cot} < :mTu30`, tham: { mTu30: m.tu30 } };
+    case 'nghi':
+      return { sql: `${cot} < :mMoc14`, tham: { mMoc14: m.moc14 } };
     case 'chua':
       return { sql: `${cot} IS NULL`, tham: {} };
     default:
@@ -98,6 +110,10 @@ const HD_THEO_BE = `
   FROM hoat_dong_ngay h WHERE h.loai = 'be' GROUP BY h.refId`;
 
 type Dong = Record<string, unknown>;
+/** Giá trị từ DB → chuỗi (số giữ nguyên, kiểu khác thành rỗng). */
+const chu = (v: unknown): string =>
+  typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+
 const so = (v: unknown) => Number(v ?? 0) || 0;
 const chuoiNgay = (v: unknown): string | null => {
   if (v == null) return null;
@@ -239,7 +255,7 @@ export class HoatDongService implements OnModuleInit {
   /* ── Admin ────────────────────────────────────────────────────────────── */
 
   async tongQuan() {
-    const { homNay, tu7, tu30 } = mocNgay();
+    const { homNay, tu7, tu30, moc14 } = mocNgay();
     const t = { homNay, tu7, tu30 };
     const q = (sql: string, tham: unknown[] = []) => this.q(sql, tham);
     const dem = (loai: Loai, tu: string) =>
@@ -307,6 +323,29 @@ export class HoatDongService implements OnModuleInit {
       )
     ).map((r) => ({ lop: String(r.lop), tong: so(r.tong), d7: so(r.d7) }));
 
+    const [them] = await q(
+      `SELECT
+         (SELECT COUNT(*) FROM users u WHERE u.role = 'parent'
+            AND NOT EXISTS (SELECT 1 FROM children_profiles c WHERE c.userId = u.id)) AS chuaCoBe,
+         (SELECT COUNT(*) FROM users u WHERE u.role = 'parent'
+            AND ${NGAY_VN('u.lastLoginAt')} >= ?) AS dangNhap7,
+         (SELECT COUNT(*) FROM (SELECT refId FROM hoat_dong_ngay WHERE loai = 'be'
+            GROUP BY refId HAVING MAX(ngay) < ?) x) AS canNhac,
+         (SELECT COUNT(*) FROM quiz_attempts a
+            WHERE ${NGAY_VN('COALESCE(a.completedAt, a.updatedAt)')} >= ?) AS luotBai7`,
+      [tu7, moc14, tu7],
+    );
+    let luotThi7 = 0;
+    try {
+      const [r] = await q(
+        `SELECT COUNT(*) AS n FROM thi_lam_bai WHERE ${NGAY_VN('createdAt')} >= ?`,
+        [tu7],
+      );
+      luotThi7 = so(r?.n);
+    } catch {
+      /* bảng chưa tạo */
+    }
+
     const [ghiThat] = await q(
       `SELECT MIN(ngay) AS ngay FROM hoat_dong_ngay WHERE uocTinh = 0`,
     );
@@ -320,6 +359,8 @@ export class HoatDongService implements OnModuleInit {
         moi7: so(tk?.moi7),
         moi30: so(tk?.moi30),
         biKhoa: so(tk?.biKhoa),
+        chuaCoBe: so(them?.chuaCoBe),
+        dangNhap7: so(them?.dangNhap7),
         hoatDong: {
           homNay: await tkHd(homNay),
           d7: await tkHd(tu7),
@@ -330,6 +371,9 @@ export class HoatDongService implements OnModuleInit {
         tong: so(tre?.tong),
         dangDung: so(dangDung?.n),
         chuaHoc: so(chuaHoc?.n),
+        canNhac: so(them?.canNhac),
+        ngayNghi: NGAY_NGHI,
+        luotLamBai7: so(them?.luotBai7) + luotThi7,
         hoatDong: {
           homNay: await beHd(homNay),
           d7: await beHd(tu7),
@@ -430,6 +474,63 @@ export class HoatDongService implements OnModuleInit {
     };
   }
 
+  /** Cho một trang tài khoản: các bé, 7 ngày gần nhất có học, gói đã mua. */
+  private async themChoTaiKhoan(ids: number[]) {
+    const rong = () => ({
+      cacBe: [] as { id: number; ten: string; lop: string | null }[],
+      ngay7: [] as boolean[],
+      goi: [] as string[],
+    });
+    if (!ids.length) return () => rong();
+    const { homNay, tu7 } = mocNgay();
+    const ds = ids.join(',');
+    const [be, ngay, don] = await Promise.all([
+      this.q(
+        `SELECT id, userId, fullName, nickname, currentLevel FROM children_profiles
+         WHERE userId IN (${ds}) ORDER BY id`,
+      ),
+      this.q(
+        `SELECT x.uid, x.ngay FROM (
+           SELECT h.refId AS uid, h.ngay FROM hoat_dong_ngay h
+           WHERE h.loai = 'tk' AND h.ngay >= ? AND h.refId IN (${ds})
+           UNION SELECT c.userId, h.ngay FROM hoat_dong_ngay h
+           JOIN children_profiles c ON c.id = h.refId
+           WHERE h.loai = 'be' AND h.ngay >= ? AND c.userId IN (${ds})
+         ) x`,
+        [tu7, tu7],
+      ),
+      this.q(
+        `SELECT userId, title FROM iq_orders
+         WHERE status = 'approved' AND userId IN (${ds}) ORDER BY id DESC`,
+      ).catch(() => [] as Dong[]),
+    ]);
+    const m = new Map<number, ReturnType<typeof rong>>();
+    const lay = (id: number) => {
+      let v = m.get(id);
+      if (!v) m.set(id, (v = rong()));
+      return v;
+    };
+    for (const r of be)
+      lay(so(r.userId)).cacBe.push({
+        id: so(r.id),
+        ten: chu(r.nickname) || chu(r.fullName),
+        lop: (r.currentLevel as string) || null,
+      });
+    const coNgay = new Set(
+      ngay.map((r) => `${so(r.uid)}:${chuoiNgay(r.ngay)}`),
+    );
+    for (const id of ids)
+      lay(id).ngay7 = Array.from({ length: 7 }, (_, i) =>
+        coNgay.has(`${id}:${congNgay(homNay, i - 6)}`),
+      );
+    for (const r of don) {
+      const g = lay(so(r.userId)).goi;
+      const t = chu(r.title);
+      if (t && !g.includes(t)) g.push(t);
+    }
+    return (id: number) => m.get(id) ?? rong();
+  }
+
   async danhSachTaiKhoan(o: {
     page?: string;
     limit?: string;
@@ -437,6 +538,8 @@ export class HoatDongService implements OnModuleInit {
     hd?: string;
     trangThai?: string;
     vaiTro?: string;
+    /** chua-be: chưa tạo hồ sơ bé; da-mua: có đơn đã duyệt. */
+    loc?: string;
   }) {
     const { page, limit, offset } = trang(o.page, o.limit);
     const { tu30 } = mocNgay();
@@ -450,6 +553,15 @@ export class HoatDongService implements OnModuleInit {
     if (o.trangThai && ['active', 'inactive', 'banned'].includes(o.trangThai)) {
       dk.push('u.status = :trangThai');
       tham.trangThai = o.trangThai;
+    }
+    if (o.loc === 'chua-be') {
+      dk.push(
+        'NOT EXISTS (SELECT 1 FROM children_profiles c0 WHERE c0.userId = u.id)',
+      );
+    } else if (o.loc === 'da-mua') {
+      dk.push(
+        "EXISTS (SELECT 1 FROM iq_orders o0 WHERE o0.userId = u.id AND o0.status = 'approved')",
+      );
     }
     if (o.vaiTro && ['parent', 'admin'].includes(o.vaiTro)) {
       dk.push('u.role = :vaiTro');
@@ -483,11 +595,13 @@ export class HoatDongService implements OnModuleInit {
       this.q(sqlDem, thamDem),
       this.q(sql, thamDs),
     ]);
+    const them = await this.themChoTaiKhoan(rows.map((r) => so(r.id)));
     return {
       page,
       limit,
       total: so(dem?.n),
       data: rows.map((r) => ({
+        ...them(so(r.id)),
         id: so(r.id),
         fullName: r.fullName,
         email: r.email,

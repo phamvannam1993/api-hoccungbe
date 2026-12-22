@@ -14,6 +14,7 @@ describe('hoạt động — mốc ngày VN', () => {
       homNay: '2026-12-20',
       tu7: '2026-12-14',
       tu30: '2026-11-21',
+      moc14: '2026-12-06',
     });
     expect(congNgay('2026-03-01', -1)).toBe('2026-02-28');
   });
@@ -21,6 +22,7 @@ describe('hoạt động — mốc ngày VN', () => {
   it('bộ lọc mức hoạt động ra đúng điều kiện', () => {
     expect(dieuKienMuc('chua', 'x')?.sql).toBe('x IS NULL');
     expect(dieuKienMuc('lau', 'x')?.sql).toBe('x < :mTu30');
+    expect(dieuKienMuc('nghi', 'x')?.sql).toBe('x < :mMoc14');
     expect(dieuKienMuc(undefined, 'x')).toBeNull();
     expect(dieuKienMuc('bay-ba' as never, 'x')).toBeNull();
   });

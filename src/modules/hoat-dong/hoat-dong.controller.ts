@@ -1,8 +1,20 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { ChiTietService } from './chi-tiet.service';
 import { HoatDongService } from './hoat-dong.service';
+import { LamBaiService, type LamBaiDto } from './lam-bai.service';
 
 /** Admin: ai đang dùng — thống kê, danh sách trẻ, danh sách tài khoản đăng nhập. */
 @ApiTags('admin-hoat-dong')
@@ -10,7 +22,10 @@ import { HoatDongService } from './hoat-dong.service';
 @UseGuards(AuthGuard('jwt'), AdminGuard)
 @Controller('admin/hoat-dong')
 export class HoatDongController {
-  constructor(private readonly svc: HoatDongService) {}
+  constructor(
+    private readonly svc: HoatDongService,
+    private readonly ct: ChiTietService,
+  ) {}
 
   @Get('tong-quan')
   @ApiOperation({
@@ -48,7 +63,54 @@ export class HoatDongController {
     @Query('hd') hd?: string,
     @Query('trangThai') trangThai?: string,
     @Query('vaiTro') vaiTro?: string,
+    @Query('loc') loc?: string,
   ) {
-    return this.svc.danhSachTaiKhoan({ page, limit, q, hd, trangThai, vaiTro });
+    return this.svc.danhSachTaiKhoan({
+      page,
+      limit,
+      q,
+      hd,
+      trangThai,
+      vaiTro,
+      loc,
+    });
+  }
+
+  @Get('phu-huynh/:id')
+  @ApiOperation({
+    summary: 'Một tài khoản: các bé kèm số liệu học, đơn hàng, nhật ký',
+  })
+  phuHuynh(@Param('id', ParseIntPipe) id: number) {
+    return this.ct.phuHuynh(id);
+  }
+
+  @Get('be/:id')
+  @ApiOperation({
+    summary:
+      'Một bé: số liệu tuần, lịch học 8 tuần, theo môn, dạng còn yếu, lượt làm gần đây',
+  })
+  be(@Param('id', ParseIntPipe) id: number) {
+    return this.ct.be(id);
+  }
+
+  @Get('be/:id/luot')
+  @ApiOperation({ summary: 'Các lượt làm bài của bé (tối đa 200)' })
+  luot(@Param('id', ParseIntPipe) id: number) {
+    return this.ct.ganDay(id, 200);
+  }
+}
+
+/** Bé nộp bài đề thi trên web → lưu lại để phụ huynh / admin xem. */
+@ApiTags('thi-lam-bai')
+@ApiBearerAuth()
+@UseGuards(AuthGuard('jwt'))
+@Controller('thi/lam-bai')
+export class LamBaiController {
+  constructor(private readonly svc: LamBaiService) {}
+
+  @Post()
+  @ApiOperation({ summary: 'Ghi một lượt nộp bài đề thi của bé' })
+  ghi(@Body() body: LamBaiDto, @Req() req: { user: { userId: number } }) {
+    return this.svc.ghi(Number(req.user.userId), body);
   }
 }
