@@ -10,6 +10,7 @@
     "db:iq:table": "ts-node -r tsconfig-paths/register src/database/create-iq-questions-table.ts",
     "db:vocab-images:table": "ts-node -r tsconfig-paths/register src/database/create-vocab-images-table.ts",
     "db:iq-icons:table": "ts-node -r tsconfig-paths/register src/database/create-iq-icons-table.ts",
+    "db:anh-thay-the:table": "ts-node -r tsconfig-paths/register src/database/create-anh-thay-the-table.ts",
     "db:iq-codes:table": "ts-node -r tsconfig-paths/register src/database/create-iq-codes-table.ts",
     "db:password-resets:table": "ts-node -r tsconfig-paths/register src/database/create-password-resets-table.ts",
     "db:quiz-skills:table": "ts-node -r tsconfig-paths/register src/database/create-quiz-skills-table.ts",

@@ -26,6 +26,7 @@ import { DocumentsModule } from './modules/documents/documents.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { VocabImagesModule } from './modules/vocab-images/vocab-images.module';
 import { IqIconsModule } from './modules/iq-icons/iq-icons.module';
+import { AnhThayTheModule } from './modules/anh-thay-the/anh-thay-the.module';
 import { IqCodesModule } from './modules/iq-codes/iq-codes.module';
 import { ChallengesModule } from './modules/challenges/challenges.module';
 import { TtsModule } from './modules/tts/tts.module';
@@ -113,6 +114,7 @@ import { HoatDongModule } from './modules/hoat-dong/hoat-dong.module';
     CategoriesModule,
     VocabImagesModule,
     IqIconsModule,
+    AnhThayTheModule,
     IqCodesModule,
     ChallengesModule,
     DocumentsModule,
