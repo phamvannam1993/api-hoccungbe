@@ -188,6 +188,60 @@ export class SkillPracticeService {
   }
 
   /**
+   * Câu MẪU kèm đáp án và lời giải cho trang giới thiệu kỹ năng (công khai, ai cũng xem được).
+   * Chọn CỐ ĐỊNH (không RAND) để trang không đổi nội dung mỗi lần tải: trải đều dễ → khó,
+   * mỗi nhóm sinh đôi lấy một câu, bỏ câu trùng đề.
+   */
+  async sampleQuestions(code: string, grade: number, limit = 6) {
+    const skill = await this.skills.findOne({
+      where: { code, isActive: true },
+    });
+    if (!skill) throw new NotFoundException(`Không có kỹ năng "${code}"`);
+    const n = Math.min(Math.max(limit, 1), 12);
+    const rows = await this.questions
+      .createQueryBuilder('q')
+      .where('q.skillId = :sid AND q.grade = :g AND q.isActive = 1', {
+        sid: skill.id,
+        g: grade,
+      })
+      .orderBy("FIELD(q.difficulty, 'easy', 'medium', 'hard')", 'ASC')
+      .addOrderBy('q.id', 'ASC')
+      .getMany();
+    const nhom: Record<string, SkillQuestion[]> = {
+      easy: [],
+      medium: [],
+      hard: [],
+    };
+    const groups = new Set<string>();
+    const texts = new Set<string>();
+    for (const q of rows) {
+      if (groups.has(q.variantGroup) || texts.has(q.questionText)) continue;
+      groups.add(q.variantGroup);
+      texts.add(q.questionText);
+      (nhom[q.difficulty] ?? nhom.easy).push(q);
+    }
+    // Lấy xen kẽ dễ / vừa / khó cho tới đủ số câu.
+    const out: SkillQuestion[] = [];
+    for (let i = 0; out.length < n; i++) {
+      const vong = (['easy', 'medium', 'hard'] as const)
+        .map((d) => nhom[d][i])
+        .filter(Boolean);
+      if (!vong.length) break;
+      out.push(...vong.slice(0, n - out.length));
+    }
+    return {
+      skill: { code: skill.code, name: skill.name, icon: skill.icon ?? null },
+      grade,
+      questions: out.map((q) => ({
+        ...this.toPublic(q, skill),
+        correctIndex: q.correctIndex,
+        correctAnswer: q.optionsJson[q.correctIndex],
+        explanation: q.explanation,
+      })),
+    };
+  }
+
+  /**
    * Câu SINH ĐÔI của một câu (cùng dạng, khác số liệu) — dùng cho vòng
    * "Sai → Giải thích → Thử một câu tương tự".
    */

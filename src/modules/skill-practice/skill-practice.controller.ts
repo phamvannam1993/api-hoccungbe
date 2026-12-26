@@ -25,6 +25,12 @@ export class SkillPracticeController {
     );
   }
 
+  @Get('mau')
+  @ApiOperation({ summary: 'Câu mẫu cố định kèm đáp án và lời giải cho trang giới thiệu kỹ năng' })
+  mau(@Query('skill') skill: string, @Query('grade') grade: string, @Query('limit') limit?: string) {
+    return this.service.sampleQuestions(skill, Number(grade), limit ? Number(limit) : 6);
+  }
+
   @Post('check')
   @ApiOperation({ summary: 'Chấm một câu và trả lời giải thích cách làm' })
   check(@Body() body: { questionId: number; selectedIndex: number | null }) {
