@@ -32,6 +32,8 @@ export enum QuizQuestionType {
   TRACE_NUMBER = 'trace_number',
   LETTER_TRACING = 'letter_tracing',
   TRACE_SENTENCE = 'trace_sentence',
+  /** Chạm thẳng vào ô / đồ vật trên hình (bảng số, mê cung, bóng bay ghi số). */
+  CHON_O = 'chon_o',
 }
 
 export enum QuizDifficultyLevel {

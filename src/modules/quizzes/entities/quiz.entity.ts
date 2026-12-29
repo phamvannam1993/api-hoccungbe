@@ -33,6 +33,7 @@ export class Quiz extends BaseEntityCommon {
       'trace_number',
       'letter_tracing',
       'trace_sentence',
+      'chon_o',
     ],
     default: 'single_choice',
   })
@@ -55,7 +56,8 @@ export class Quiz extends BaseEntityCommon {
     | 'find_errors'
     | 'trace_number'
     | 'letter_tracing'
-    | 'trace_sentence';
+    | 'trace_sentence'
+    | 'chon_o';
 
   @Column({
     type: 'enum',

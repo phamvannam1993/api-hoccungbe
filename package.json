@@ -15,6 +15,7 @@
     "db:password-resets:table": "ts-node -r tsconfig-paths/register src/database/create-password-resets-table.ts",
     "db:quiz-skills:table": "ts-node -r tsconfig-paths/register src/database/create-quiz-skills-table.ts",
     "db:skill-practice:tables": "ts-node -r tsconfig-paths/register src/database/create-skill-practice-tables.ts",
+    "db:quiz-type:chon-o": "ts-node -r tsconfig-paths/register src/database/add-chon-o-type.ts",
     "db:mastery:cols": "ts-node -r tsconfig-paths/register src/database/add-mastery-columns.ts",
     "db:millionaire:table": "ts-node -r tsconfig-paths/register src/database/create-millionaire-table.ts",
     "db:difficulty:col": "ts-node -r tsconfig-paths/register src/database/add-difficulty-score.ts",
